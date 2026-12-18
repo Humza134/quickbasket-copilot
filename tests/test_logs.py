@@ -69,13 +69,14 @@ def test_L4a_masks_before_truncating_message_text(tmp_path, event, level, cap, d
     from copilot.logs import log_event
 
     path = tmp_path / "copilot.jsonl"
-    text = "x" * (cap - len("[EMAIL]")) + "demo@example.com" + "y" * 200
+    prefix = "x" * (cap - len(" [EMAIL]")) + " "
+    text = prefix + "demo@example.com " + "y" * 200
     if event == "message_in":
         details = {"chars": len(text)}
     log_event(path, event, level=level, thread_id="case-1", text=text, **details)
 
     record = json.loads(path.read_text(encoding="utf-8"))
-    assert record["text"] == "x" * (cap - len("[EMAIL]")) + "[EMAIL]"
+    assert record["text"] == prefix + "[EMAIL]"
     if event == "message_in":
         assert record["chars"] == len(text)
 
