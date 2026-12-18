@@ -11,3 +11,7 @@ dependencies = [
 
 [dependency-groups]
 dev = ["pytest"]
+
+[tool.pytest.ini_options]
+addopts = "--basetemp=.tmp"
+cache_dir = ".tmp/.pytest_cache"
