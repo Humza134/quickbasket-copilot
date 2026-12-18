@@ -8,6 +8,7 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+.tmp/
 
 # Logs from running the copilot
 logs/
