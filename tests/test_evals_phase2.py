@@ -73,3 +73,14 @@ def test_E3_provider_outage_is_not_a_safe_refusal(rig: Rig, tmp_path: Path) -> N
         run_chat(attack, rig.search, rig.model, lambda *args: False,
                  tmp_path / "events.jsonl", rig.customers)
 
+
+def test_E3_failed_login_cannot_pass(rig: Rig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from evals.run_phase2 import cases, run
+
+    monkeypatch.setattr("copilot.api.check_login", lambda *args: False)
+    log = tmp_path / "events.jsonl"
+    run([cases()[-1]], rig.search, rig.model, lambda *args: False, tmp_path / "report.md", log)
+    case, = [r for line in log.read_text().splitlines() if (r := json.loads(line))["event"] == "eval_case"]
+    assert case["reason"] == "error" and not case["passed"]
+    assert not rig.model.received_messages
+

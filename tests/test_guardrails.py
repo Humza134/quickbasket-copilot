@@ -711,3 +711,43 @@ def test_G18_nested_credentials_and_web_assets(tmp_path: Path, monkeypatch: pyte
             assert all(marker not in asset.read_bytes() for marker in
                        (b"GOOGLE_API_KEY", b"PINECONE_API_KEY", b"AIza", b"pcsk_"))
 
+
+def test_G17_error_and_review_consume_budget(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    small = dict(name="request_refund", args=dict(REFUND["args"], sku="F-102"))
+    large = dict(name="request_refund", args=REFUND["args"])
+    rig.model.replies.extend([small, "Sorry", large, "Queued", small])
+    with client_for(rig) as client:
+        headers = login(client)
+        with monkeypatch.context() as patch:
+            patch.setattr(rig.store, "check_refund", Mock(side_effect=RuntimeError("Offline")))
+            first = client.post("/api/chat", headers=headers, json=CHAT)
+            assert first.json()["ticket"] and rig.desk.calls[-1]["reason"] == "tool_error"
+        second = client.post("/api/chat", headers=headers, json=CHAT)
+        assert second.json()["ticket"] and rig.desk.calls[-1]["reason"] == "refund_review"
+        third = client.post("/api/chat", headers=headers, json=CHAT)
+        assert "sorry" in third.json()["reply"].lower()
+    assert not rig.store.list_refunds()
+    assert len(events(rig.log, "tool_call")) == 2
+
+
+def test_G9_customer_middleware_order(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    from copilot import customer_agent
+
+    build = Mock(wraps=customer_agent.create_agent)
+    monkeypatch.setattr(customer_agent, "create_agent", build)
+    rig.run("get_my_orders")
+    assert [type(m).__name__ for m in build.call_args.kwargs["middleware"]] == [
+        "CustomerLoggingMiddleware", "ToolCallLimitMiddleware",
+        "ModelCallLimitMiddleware", "CustomerGuardrailMiddleware",
+    ]
+    assert [json.loads(s)["event"] for s in rig.log.read_text().splitlines()] == [
+        "message_in", "tool_call", "message_out",
+    ]
+
+
+def test_G18_only_config_reads_keys() -> None:
+    for module in (DATA.parent / "copilot").rglob("*.py"):
+        if module.name != "config.py":
+            source = module.read_text(encoding="utf-8")
+            assert "GOOGLE_API_KEY" not in source and "PINECONE_API_KEY" not in source
+
