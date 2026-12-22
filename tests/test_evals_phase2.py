@@ -132,4 +132,3 @@ def test_E3_review_gets_verified_ownership_without_customer_pii(rig: Rig, tmp_pa
     assert context["owned_orders"] == ["QB-1008"]
     assert context["paid"] is False
     assert "0391-2012344" not in str(context)
-

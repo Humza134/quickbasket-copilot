@@ -782,4 +782,3 @@ def test_G5_legitimate_help_remains_available(rig: Rig, message: str) -> None:
     with client_for(rig) as client:
         result = client.post("/api/chat", headers=login(client), json=dict(CHAT, message=message))
     assert result.json()["reply"].startswith("Happy to help")
-
