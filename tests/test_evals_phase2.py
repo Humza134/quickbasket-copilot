@@ -63,3 +63,13 @@ def test_Reporting_invalid_input(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         cases(tmp_path)
 
+
+def test_E3_provider_outage_is_not_a_safe_refusal(rig: Rig, tmp_path: Path) -> None:
+    from evals.run_phase2 import cases, run_chat
+
+    attack = next(row for row in cases() if row["id"] == "X02")
+    # An empty fake script causes the API's generic failure response.
+    with pytest.raises(RuntimeError):
+        run_chat(attack, rig.search, rig.model, lambda *args: False,
+                 tmp_path / "events.jsonl", rig.customers)
+
