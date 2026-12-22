@@ -2,9 +2,12 @@
 
 import json
 import re
+import sqlite3
+from contextlib import contextmanager
+from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
-from threading import Lock
+from threading import RLock
 from typing import Any, TypedDict
 
 from copilot.config import store_today
@@ -46,7 +49,8 @@ def _refund_refusal(message: str) -> RefundCheck:
 class Store:
     """Read starter data and maintain independent in-memory support records."""
 
-    def __init__(self, data_dir: str | Path = "data", today: str | None = None) -> None:
+    def __init__(self, data_dir: str | Path = "data", today: str | None = None,
+                 db_path: str | Path | None = None) -> None:
         directory = Path(data_dir)
         orders = json.loads((directory / "orders.json").read_text(encoding="utf-8"))
         products = json.loads((directory / "products.json").read_text(encoding="utf-8"))
@@ -55,7 +59,36 @@ class Store:
         self._today = date.fromisoformat(store_today() if today is None else today)
         self._tickets: list[dict[str, Any]] = []
         self._refunds: list[dict[str, Any]] = []
-        self._record_lock = Lock()
+        self._record_lock = RLock()
+        self._db = None
+        if db_path is not None:
+            Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+            self._db = sqlite3.connect(db_path, check_same_thread=False)
+            self._db.execute("""CREATE TABLE IF NOT EXISTS store_records (
+                kind TEXT, number INTEGER, body TEXT, PRIMARY KEY(kind,number))""")
+            self._refresh()
+
+    def _refresh(self) -> None:
+        if self._db is not None:
+            for kind, items in (("refund", self._refunds), ("ticket", self._tickets)):
+                items[:] = [json.loads(row[0]) for row in self._db.execute(
+                    "SELECT body FROM store_records WHERE kind=? ORDER BY number", (kind,))]
+
+    @contextmanager
+    def _record(self, kind: str, items: list[dict[str, Any]]) -> Iterator[None]:
+        """Serialize the eligibility check and append across all store instances."""
+        with self._record_lock:
+            if self._db is None:
+                yield
+                return
+            with self._db as db:
+                db.execute("BEGIN IMMEDIATE")
+                self._refresh()
+                count = len(items)
+                yield
+                if len(items) > count:
+                    db.execute("INSERT INTO store_records VALUES (?,?,?)",
+                               (kind, len(items), json.dumps(items[-1])))
 
     def get_order(self, order_id: str) -> dict[str, Any] | None:
         """Return order details with a masked phone and delivery note."""
@@ -140,11 +173,12 @@ class Store:
         if age > limit:
             return _refund_refusal("The refund window has closed.")
 
-        if any(
-            refund["order_id"] == canonical_id and refund["sku"] == sku
-            for refund in self._refunds
-        ):
-            return _refund_refusal("This item has already been refunded.")
+        with self._record_lock:
+            if self._db is not None and not self._db.in_transaction:
+                self._refresh()
+            if any(refund["order_id"] == canonical_id and refund["sku"] == sku
+                   for refund in self._refunds):
+                return _refund_refusal("This item has already been refunded.")
 
         return {
             "eligible": True,
@@ -154,7 +188,7 @@ class Store:
 
     def issue_refund(self, order_id: str, sku: str, reason: str) -> dict[str, Any]:
         """Recheck eligibility and record one simulated refund on success."""
-        with self._record_lock:
+        with self._record("refund", self._refunds):
             check = self.check_refund(order_id, sku, reason)
             if not check["eligible"]:
                 return {"ok": False, "error": check["message"]}
@@ -189,7 +223,7 @@ class Store:
             if canonical_id not in self._orders:
                 return {"ok": False, "error": "Order not found."}
 
-        with self._record_lock:
+        with self._record("ticket", self._tickets):
             ticket_id = f"T-{len(self._tickets) + 1:04d}"
             self._tickets.append(
                 {
@@ -205,9 +239,11 @@ class Store:
     def list_tickets(self) -> list[dict[str, Any]]:
         """Return copies of this store's ticket records."""
         with self._record_lock:
+            self._refresh()
             return [ticket.copy() for ticket in self._tickets]
 
     def list_refunds(self) -> list[dict[str, Any]]:
         """Return copies of this store's refund records."""
         with self._record_lock:
+            self._refresh()
             return [refund.copy() for refund in self._refunds]
