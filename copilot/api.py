@@ -16,11 +16,10 @@ from pydantic import BaseModel
 from copilot import config
 from copilot.agent import REFUSAL
 from copilot.customer_agent import (
-    apology, build_customer_agent, chat_once, check_login, load_customers, open_ticket,
+    apology, build_customer_agent, chat_once, check_login, customer_input_reason, load_customers, open_ticket,
 )
 from copilot.knowledge import HelpSearch
 from copilot.logs import customer_event, log_event, redact_credentials
-from copilot.safety import check_input
 from copilot.store import Store
 from copilot.tickets import TicketDesk, detect_handover
 
@@ -153,7 +152,7 @@ def create_app(model: Any = None, store: Store | None = None, desk: Any = None,
         text = redact_credentials(body.message)
         ticket = None
         try:
-            reason = detect_handover(text) if check_input(text) is None else None
+            reason = detect_handover(text) if customer_input_reason(text) is None else None
             if reason:
                 result = open_ticket(desk, model, log_path, owner, reason, text,
                                      owned_orders=customers[owner]["order_ids"])

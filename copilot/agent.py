@@ -57,6 +57,7 @@ def _mask_message(message: BaseMessage) -> BaseMessage:
 
 class GuardrailMiddleware(AgentMiddleware):
     state_schema = GuardrailState
+    input_reason = staticmethod(check_input)
 
     def __init__(self, store: Store, log_path: str | Path) -> None:
         self.store = store
@@ -86,7 +87,7 @@ class GuardrailMiddleware(AgentMiddleware):
         message = state["messages"][-1]
         if not isinstance(message, HumanMessage):
             return None
-        reason = check_input(message.text)
+        reason = self.input_reason(message.text)
         if reason is not None:
             update = self._block(state, "guardrail_blocked", rule=reason, text=message.text)
             # Remove the blocked input so it cannot reach the model on a later turn.
