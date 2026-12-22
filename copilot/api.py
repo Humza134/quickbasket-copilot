@@ -14,12 +14,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from copilot import config
+from copilot.agent import REFUSAL
 from copilot.customer_agent import (
-    apology, build_customer_agent, chat_once, check_login, load_customers, open_ticket,
+    apology, build_customer_agent, chat_once, check_login, customer_input_reason, load_customers, open_ticket,
 )
 from copilot.knowledge import HelpSearch
 from copilot.logs import customer_event, log_event, redact_credentials
-from copilot.safety import check_input
 from copilot.store import Store
 from copilot.tickets import TicketDesk, detect_handover
 
@@ -125,6 +125,8 @@ def create_app(model: Any = None, store: Store | None = None, desk: Any = None,
                       customer_id=owner, chat_id=None, ok=valid)
             if not valid:
                 failures[owner] = [t for t in attempts if t > now - 600] + [now]
+                if len(failures[owner]) >= 5:
+                    rate_limit(owner)
                 raise HTTPException(401, "Wrong customer ID or digits.")
             failures.pop(owner, None)
             token = "qb_session_" + secrets.token_urlsafe(32)
@@ -150,7 +152,7 @@ def create_app(model: Any = None, store: Store | None = None, desk: Any = None,
         text = redact_credentials(body.message)
         ticket = None
         try:
-            reason = detect_handover(text) if check_input(text) is None else None
+            reason = detect_handover(text) if customer_input_reason(text) is None else None
             if reason:
                 result = open_ticket(desk, model, log_path, owner, reason, text,
                                      owned_orders=customers[owner]["order_ids"])
@@ -162,7 +164,7 @@ def create_app(model: Any = None, store: Store | None = None, desk: Any = None,
         except Exception:
             log_event(log_path, "error", "ERROR", where="chat")
             turn = dict(reply=apology(text), sources=[])
-        if ticket:
+        if ticket and turn["reply"] != REFUSAL:
             promise = "Our team replies within 24 hours."
             reply = turn["reply"].removesuffix(promise).rstrip()
             turn["reply"] = f"{reply}\n{ticket['ticket_id']} ({ticket['status']}). {promise}"

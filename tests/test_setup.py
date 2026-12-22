@@ -55,6 +55,8 @@ def test_S4_S7_settings_come_from_environment(monkeypatch: pytest.MonkeyPatch) -
     options = initializer.call_args.kwargs
     assert options["rate_limiter"].requests_per_second == pytest.approx(12 / 60)
     assert "temperature" not in options
+    config.get_model(timeout=60)
+    assert initializer.call_args.kwargs["timeout"] == 60
 
 
 @pytest.mark.parametrize("missing", ["GOOGLE_API_KEY", "MODEL"])

@@ -179,8 +179,8 @@ def test_A10c_limits(rig: Rig, monkeypatch: pytest.MonkeyPatch, limit: int | Non
     monkeypatch.setattr(time, "time", lambda: now)
     rig.model.replies.extend(["OK"] * 24)
     with client_for(rig, max_messages=limit) as client:
-        for _ in range(5):
-            assert client.post("/api/login", json=dict(LOGIN, last4="0000")).status_code == 401
+        for expected in (401, 401, 401, 401, 429):
+            assert client.post("/api/login", json=dict(LOGIN, last4="0000")).status_code == expected
         assert client.post("/api/login", json=LOGIN).status_code == 429
         headers = login(client, True)
         for i in range(limit or 20):
