@@ -2,10 +2,13 @@
 import hashlib
 import secrets
 import time
+from pathlib import Path
 from threading import Lock
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Security
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.security import APIKeyHeader
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -58,6 +61,13 @@ def create_app(model: Any = None, store: Store | None = None, desk: Any = None,
         raise ValueError("SESSION_TTL_SECONDS must be zero or positive")
     agent = build_customer_agent(model, store, desk, search, customers, log_path=log_path)
     app = FastAPI()
+    web = Path(__file__).resolve().parents[1] / "web"
+    app.mount("/static", StaticFiles(directory=web), name="static")
+
+    @app.get("/", include_in_schema=False)
+    def homepage() -> FileResponse:
+        return FileResponse(web / "index.html")
+
     app.add_middleware(CORSMiddleware, allow_origins=[frontend_origin],
                        allow_methods=["POST", "GET"], allow_headers=["Authorization", "Content-Type"])
 
