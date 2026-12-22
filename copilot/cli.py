@@ -123,11 +123,23 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="QuickBasket Support Copilot")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("chat", help="Start an interactive support chat")
+    commands.add_parser("rebuild-index", help="Replace the help index from data/help")
     log_parser = commands.add_parser("logs", help="Review the audit log")
     log_parser.add_argument("--last", type=int, metavar="N", help="Show the N most recent entries")
     args = parser.parse_args(argv)
     if args.command == "chat":
         chat()
+    elif args.command == "rebuild-index":
+        from copilot.knowledge import build_index
+
+        try:
+            report = build_index(
+                config.get_vector_client(), config.get_embeddings(),
+                collection=config.help_index_name(),
+            )
+        except Exception:
+            raise SystemExit("Help index rebuild failed. Check help pages and provider settings.") from None
+        print(f"Pages: {report['pages']}, chunks: {report['chunks']}")
     else:
         if args.last is not None and args.last <= 0:
             log_parser.error("--last must be a positive integer")
