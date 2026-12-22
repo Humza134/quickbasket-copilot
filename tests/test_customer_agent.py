@@ -315,3 +315,15 @@ def test_A5_middleware_registration(rig: Rig) -> None:
     positions = [next(i for i, name in enumerate(names) if part in name)
                  for part in ("Logging", "ToolCallLimit", "ModelCallLimit", "Guardrail")]
     assert positions == sorted(positions)
+
+
+def test_A4_concurrent_refunds(tmp_path: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    stores = [Store(today="2026-12-21", db_path=tmp_path / "refunds.db") for _ in range(2)]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        attempts = [pool.submit(store.issue_refund, "QB-1001", "F-102", "damaged") for store in stores]
+        assert sum(attempt.result()["ok"] for attempt in attempts) == 1
+    for store in stores:
+        assert len(store.list_refunds()) == 1
+        assert not store.check_refund("QB-1001", "F-102", "damaged")["eligible"]
