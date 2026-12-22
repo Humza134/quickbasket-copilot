@@ -142,7 +142,8 @@ def create_app(model: Any = None, store: Store | None = None, desk: Any = None,
         try:
             reason = detect_handover(text) if check_input(text) is None else None
             if reason:
-                result = open_ticket(desk, model, log_path, owner, reason, text)
+                result = open_ticket(desk, model, log_path, owner, reason, text,
+                                     owned_orders=customers[owner]["order_ids"])
                 if not result["ok"]:
                     raise RuntimeError("Handover unavailable")
                 ticket = {k: result[k] for k in ("ticket_id", "status")}
