@@ -5,12 +5,23 @@ from typing import Any, TypedDict
 from uuid import uuid4
 
 from langchain_core.callbacks import CallbackManagerForLLMRun
+from langchain_core.embeddings import DeterministicFakeEmbedding
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import Runnable
 from langchain_core.tools import BaseTool
+from langchain_core.vectorstores import InMemoryVectorStore
 from pydantic import PrivateAttr
+
+
+def fake_embeddings() -> DeterministicFakeEmbedding:
+    return DeterministicFakeEmbedding(size=64)
+
+
+def fake_pinecone() -> InMemoryVectorStore:
+    """Provide an isolated replacement for the LangChain Pinecone vector store."""
+    return InMemoryVectorStore(embedding=fake_embeddings())
 
 
 class ScriptedToolCall(TypedDict):
