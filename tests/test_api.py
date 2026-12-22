@@ -300,3 +300,22 @@ def test_A8_default_services_offline(rig: Rig, monkeypatch: pytest.MonkeyPatch) 
         assert client.get("/api/tickets", headers=headers).status_code == 401
         saved = client.get("/api/tickets", headers=login(client)).json()["tickets"]
         assert saved[0]["ticket_id"] == ticket["ticket_id"]
+
+
+@pytest.mark.parametrize("value", ["{}", "  {}  ", "  bEaReR   {}  ", "bearer\t{}", "Bearer {}"])
+def test_A10_authorization_formats(rig: Rig, value: str) -> None:
+    rig.model.replies.append("Hello")
+    with client_for(rig) as client:
+        token = login(client)["Authorization"].split()[1]
+        headers = {"authorization": value.format(token)}
+        assert client.post("/api/chat", json=CHAT, headers=headers).status_code == 200
+        assert client.get("/api/tickets", headers=headers).status_code == 200
+        assert client.post("/api/logout", headers=headers).status_code == 200
+        denied(client, headers)
+
+
+def test_A10_negative_ttl_rejected(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SESSION_TTL_SECONDS", "-1")
+    with pytest.raises(ValueError, match="SESSION_TTL_SECONDS"):
+        with client_for(rig):
+            pass

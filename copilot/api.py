@@ -52,7 +52,9 @@ def create_app(model: Any = None, store: Store | None = None, desk: Any = None,
         raise ValueError("FRONTEND_ORIGIN must name a single website")
     if max_messages is None:
         max_messages = int(settings["MAX_MESSAGES_PER_10_MIN"])
-    ttl = int(settings["SESSION_TTL_SECONDS"] or 0)
+    ttl = int(settings["SESSION_TTL_SECONDS"].strip() or 0)
+    if ttl < 0:
+        raise ValueError("SESSION_TTL_SECONDS must be zero or positive")
     agent = build_customer_agent(model, store, desk, search, customers, log_path=log_path)
     app = FastAPI()
     app.add_middleware(CORSMiddleware, allow_origins=[frontend_origin],
@@ -64,15 +66,24 @@ def create_app(model: Any = None, store: Store | None = None, desk: Any = None,
     messages: dict[str, list[float]] = {}
     turn_locks = [Lock() for _ in range(64)]
 
+    def session_key(token: str) -> bytes:
+        return hashlib.sha256(token.encode()).digest()
+
     def authenticate(authorization: str | None = Header(None)) -> tuple[str, bytes]:
-        scheme, _, token = (authorization or "").partition(" ")
-        key = hashlib.sha256(token.encode()).digest()
+        parts = (authorization or "").split()
+        if len(parts) == 2 and parts[0].lower() == "bearer":
+            token = parts[1]
+        elif len(parts) == 1:
+            token = parts[0]
+        else:
+            raise HTTPException(401, "Please log in again.")
+        key = session_key(token)
         with lock:
             session = sessions.get(key)
             if session and session[1] is not None and time.time() >= session[1]:
                 sessions.pop(key)
                 session = None
-        if scheme.lower() != "bearer" or not session:
+        if session is None:
             raise HTTPException(401, "Please log in again.")
         return session[0], key
 
@@ -100,7 +111,7 @@ def create_app(model: Any = None, store: Store | None = None, desk: Any = None,
                 raise HTTPException(401, "Wrong customer ID or digits.")
             failures.pop(owner, None)
             token = "qb_session_" + secrets.token_urlsafe(32)
-            sessions[hashlib.sha256(token.encode()).digest()] = (owner, now + ttl if ttl else None)
+            sessions[session_key(token)] = (owner, time.time() + ttl if ttl else None)
         return dict(token=token, customer_id=owner, name=customers[owner]["name"])
 
     @app.post("/api/logout")
