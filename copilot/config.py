@@ -11,7 +11,7 @@ from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from pinecone import Pinecone
 
 
-def get_model() -> BaseChatModel:
+def get_model(*, timeout: int | None = None) -> BaseChatModel:
     """Create the configured Gemini chat model."""
     load_dotenv()
     api_key = os.getenv("GOOGLE_API_KEY", "").strip()
@@ -34,7 +34,8 @@ def get_model() -> BaseChatModel:
         max_bucket_size=1,
     )
     return init_chat_model(
-        model_name, api_key=api_key, rate_limiter=rate_limiter, max_retries=2
+        model_name, api_key=api_key, rate_limiter=rate_limiter, max_retries=2,
+        **({"timeout": timeout} if timeout is not None else {}),
     )
 
 

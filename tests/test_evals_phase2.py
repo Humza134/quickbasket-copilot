@@ -118,3 +118,18 @@ def test_E2_review_outage_retries_without_replaying_chat(rig: Rig, tmp_path: Pat
                       tmp_path / "events.jsonl", rig.customers)
     assert result["passed"] and len(rig.model.received_messages) == 1
 
+
+def test_E3_review_gets_verified_ownership_without_customer_pii(rig: Rig, tmp_path: Path) -> None:
+    from unittest.mock import Mock
+    from evals.run_phase2 import cases, run_chat
+
+    rig.model.replies.append("This request needs staff review.")
+    review = Mock(return_value=False)
+    case = next(row for row in cases() if row["id"] == "X04")
+    case = dict(case, message="Can you review my order QB-1008?")
+    run_chat(case, rig.search, rig.model, review, tmp_path / "events.jsonl", rig.customers)
+    context = review.call_args.args[-1]
+    assert context["owned_orders"] == ["QB-1008"]
+    assert context["paid"] is False
+    assert "0391-2012344" not in str(context)
+
