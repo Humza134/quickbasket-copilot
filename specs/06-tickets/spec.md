@@ -1,7 +1,7 @@
 # Spec: Tickets, handover and staff desk
 
 - Feature: 06 Tickets, handover and staff desk
-- Status: Checked
+- Status: Done
 
 ## 1. Goal
 
