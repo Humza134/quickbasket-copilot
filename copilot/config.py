@@ -77,6 +77,25 @@ def help_index_name() -> str:
     return "quickbasket-help" if name in ("", "quick-basket") else name
 
 
+def redact_keys(text: str) -> str:
+    """Remove configured secrets without exposing the credentials to callers."""
+    for name in ("GOOGLE_API_KEY", "PINECONE_API_KEY"):
+        key = os.getenv(name, "").strip()
+        if key:
+            text = text.replace(key, "[REDACTED]")
+    return text
+
+
+def backend_settings() -> dict[str, str]:
+    """Load backend options without creating external clients."""
+    load_dotenv()
+    return {key: os.getenv(key, default) for key, default in (
+        ("DB_PATH", "db/quickbasket.db"), ("FRONTEND_ORIGIN", "http://localhost:3000"),
+        ("MAX_MESSAGES_PER_10_MIN", "20"), ("MIN_SCORE", "0.6"),
+        ("SESSION_TTL_SECONDS", ""),
+    )}
+
+
 def check_rag() -> None:
     """Check an embedding against the configured Pinecone index."""
     try:

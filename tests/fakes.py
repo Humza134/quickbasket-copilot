@@ -9,7 +9,7 @@ from langchain_core.embeddings import DeterministicFakeEmbedding
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
-from langchain_core.runnables import Runnable
+from langchain_core.runnables import Runnable, RunnableLambda
 from langchain_core.tools import BaseTool
 from langchain_core.vectorstores import InMemoryVectorStore
 from pydantic import PrivateAttr
@@ -33,6 +33,7 @@ class FakeChatModel(BaseChatModel):
     """Return scripted replies in order and record each model input."""
 
     replies: list[str | ScriptedToolCall | AIMessage]
+    structured_reply: dict[str, Any] | None = None
     _next_reply: int = PrivateAttr(default=0)
     _received_messages: list[list[BaseMessage]] = PrivateAttr(default_factory=list)
 
@@ -43,6 +44,15 @@ class FakeChatModel(BaseChatModel):
     @property
     def _llm_type(self) -> str:
         return "quickbasket-scripted-chat"
+
+    def with_structured_output(self, schema: Any, **kwargs: Any) -> Runnable:
+        """Keep optional ticket classification independent of the chat script."""
+        def classify(_: Any) -> Any:
+            if self.structured_reply is None:
+                raise ValueError("No structured result configured")
+            return schema.model_validate(self.structured_reply)
+
+        return RunnableLambda(classify)
 
     def bind_tools(
         self,

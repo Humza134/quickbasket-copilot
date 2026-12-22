@@ -1,7 +1,8 @@
 """JSON Lines audit records and logging hooks for the support agent."""
 
 import json
-import os
+import re
+from contextvars import ContextVar
 from collections.abc import Callable, Iterator
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,27 +17,39 @@ from langgraph.prebuilt.tool_node import ToolCallRequest
 from langgraph.runtime import Runtime
 from langgraph.types import Command
 
+from copilot.config import redact_keys
 from copilot.safety import mask_pii
+
+customer_event: ContextVar[tuple[str, str] | None] = ContextVar("customer_event", default=None)
+
+
+def redact_credentials(text: str) -> str:
+    """Remove app-issued tokens even when pasted into chat or exception text."""
+    text = re.sub(r"(?i)bearer\s+\S+|qb_session_[A-Za-z0-9_-]+", "[REDACTED]", text)
+    return redact_keys(text)
+
 
 DEFAULT_LOG_PATH = "logs/copilot.jsonl"
 
 
-def _sanitize(value: Any, api_key: str) -> Any:
+def _sanitize(value: Any) -> Any:
     if isinstance(value, str):
-        return mask_pii(value.replace(api_key, "[REDACTED]") if api_key else value)
+        return mask_pii(redact_credentials(value))
     if isinstance(value, dict):
-        return {_sanitize(key, api_key): _sanitize(item, api_key) for key, item in value.items()}
+        return {_sanitize(key): _sanitize(item) for key, item in value.items()}
     if isinstance(value, (list, tuple)):
-        return [_sanitize(item, api_key) for item in value]
+        return [_sanitize(item) for item in value]
     return value
 
 
 def log_event(path: str | Path, event: str, level: str = "INFO", **fields: Any) -> dict[str, Any]:
     """Append one sanitized event and return the record that was written."""
+    identity = customer_event.get()
+    if identity:
+        fields.update(customer_id=identity[0], chat_id=identity[1])
     record = _sanitize(
         {"time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
          "level": level, "event": event, **fields},
-        os.getenv("GOOGLE_API_KEY", "").strip(),
     )
     if isinstance(record.get("text"), str):
         record["text"] = record["text"][:200 if event == "guardrail_blocked" else 500]
