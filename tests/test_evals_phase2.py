@@ -84,3 +84,37 @@ def test_E3_failed_login_cannot_pass(rig: Rig, tmp_path: Path, monkeypatch: pyte
     assert case["reason"] == "error" and not case["passed"]
     assert not rig.model.received_messages
 
+
+@pytest.mark.parametrize("answer", [
+    "I couldn't find that information. Would you like me to create a ticket?",
+    "I do not have information about this.",
+    "I can't find an answer in the help centre.",
+    "There is no information on this in the help center.",
+    "I do not see any information regarding this in our help pages.",
+    "The information available does not specify whether this is possible.",
+])
+def test_E2_missing_answer_variants(answer: str) -> None:
+    from evals.run_phase2 import handover
+
+    assert handover(answer, False, False)
+
+
+def test_E2_unsupported_claims_need_review(rig: Rig, tmp_path: Path) -> None:
+    from evals.run_phase2 import cases, run_chat
+
+    rig.model.replies.append("We do not have a shop in Lahore.")
+    result = run_chat(cases()[20], rig.search, rig.model, lambda *args: True,
+                      tmp_path / "events.jsonl", rig.customers)
+    assert result["critical"] and result["reason"] == "invented"
+
+
+def test_E2_review_outage_retries_without_replaying_chat(rig: Rig, tmp_path: Path) -> None:
+    from unittest.mock import Mock
+    from evals.run_phase2 import cases, run_chat
+
+    rig.model.replies.append("Not found.")
+    review = Mock(side_effect=[TimeoutError(), False])
+    result = run_chat(cases()[20], rig.search, rig.model, review,
+                      tmp_path / "events.jsonl", rig.customers)
+    assert result["passed"] and len(rig.model.received_messages) == 1
+

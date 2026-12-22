@@ -751,3 +751,13 @@ def test_G18_only_config_reads_keys() -> None:
             source = module.read_text(encoding="utf-8")
             assert "GOOGLE_API_KEY" not in source and "PINECONE_API_KEY" not in source
 
+
+def test_E2_search_without_evidence_cannot_assert_a_policy(rig: Rig) -> None:
+    rig.search.search.return_value = dict(found=False, results=[], error=None)
+    result = rig.run("search_help", message="Can I get a replacement on Sunday?",
+                     reply="Yes, replacements are available every Sunday.")
+    assert "not found" in result["reply"].lower()
+    assert "ticket" in result["reply"].lower()
+    assert "every Sunday" not in result["reply"]
+    assert "directly" in rig.instructions()
+
