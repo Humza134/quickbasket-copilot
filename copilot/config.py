@@ -70,6 +70,13 @@ def get_vector_client() -> Pinecone:
     return Pinecone(api_key=key)
 
 
+def help_index_name() -> str:
+    """Resolve the approved help index, including the old setup placeholder."""
+    load_dotenv()
+    name = os.getenv("PINECONE_INDEX_NAME", "").strip()
+    return "quickbasket-help" if name in ("", "quick-basket") else name
+
+
 def check_rag() -> None:
     """Check an embedding against the configured Pinecone index."""
     try:
@@ -77,7 +84,7 @@ def check_rag() -> None:
         client = get_vector_client()
         dimension = len(embeddings.embed_query("QuickBasket setup check"))
         print(f"Embedding dimension: {dimension}")
-        index = client.describe_index(os.getenv("PINECONE_INDEX_NAME", "quick-basket"))
+        index = client.describe_index(help_index_name())
     except Exception:
         raise SystemExit("RAG check failed. Check credentials, model and index name.") from None
     if not index.status.ready:

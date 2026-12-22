@@ -121,6 +121,37 @@ def test_K4a_stores_delivery_records(store: InMemoryVectorStore, tmp_path: Path)
     assert fee["vector"] == store.embedding.embed_documents([expected.page_content])[0]
 
 
+@pytest.mark.parametrize("exists", [False, True])
+def test_K4_K5_pinecone_lifecycle(exists: bool, tmp_path: Path) -> None:
+    """Exercise the real LangChain adapter against a local SDK double."""
+    copyfile(HELP / DELIVERY, tmp_path / DELIVERY)
+    client = Mock()
+    client.has_index.return_value = exists
+    client.create_index.return_value.host = "offline.invalid"
+    index = client.Index.return_value
+    index.config.host = "offline.invalid"
+    index.config.api_key = "offline"
+    embeddings = fake_embeddings().model_copy(update={"size": 768})
+    assert kb.build_index(client, embeddings, folder=str(tmp_path)) == {"pages": 1, "chunks": 3}
+    client.has_index.assert_called_once_with(INDEX)
+    if exists:
+        assert client.delete_index.call_args.args[0] == INDEX
+    else:
+        client.delete_index.assert_not_called()
+    settings = client.create_index.call_args.kwargs
+    assert settings["name"] == INDEX and settings["dimension"] == 768
+    assert settings["metric"] == "cosine"
+    vectors = index.upsert.call_args.kwargs["vectors"]
+    assert len(vectors) == 3
+    key, vector, metadata = vectors[1]
+    assert len(vector) == 768
+    assert metadata["source"] == "Delivery times and fees › Delivery fee"
+    index.query.return_value = {"matches": [{"id": key, "score": 0.9, "metadata": metadata}]}
+    result = kb.HelpSearch(client, embeddings).search("What is the fee?")
+    assert result["found"] and "Rs 150" in result["results"][0]["text"]
+    assert index.query.call_args.kwargs["top_k"] == 3
+
+
 def test_K5a_rebuilds_twice(store: InMemoryVectorStore, monkeypatch: pytest.MonkeyPatch,
                             capsys: pytest.CaptureFixture[str]) -> None:
     store.add_texts(["obsolete"], ids=["stale"])
