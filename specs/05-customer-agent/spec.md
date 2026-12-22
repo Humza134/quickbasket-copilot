@@ -1,7 +1,7 @@
 # Spec: Customer agent and backend
 
 - Feature: 05 Customer agent and backend
-- Status: Checked
+- Status: Done
 
 ## 1. Goal
 
