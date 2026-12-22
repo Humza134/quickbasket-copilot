@@ -319,3 +319,18 @@ def test_A10_negative_ttl_rejected(rig: Rig, monkeypatch: pytest.MonkeyPatch) ->
     with pytest.raises(ValueError, match="SESSION_TTL_SECONDS"):
         with client_for(rig):
             pass
+
+
+def test_A10_swagger_authorization(rig: Rig) -> None:
+    with client_for(rig) as client:
+        schema = client.get("/openapi.json").json()
+        security = schema["components"]["securitySchemes"]["CustomerSession"]
+        assert security["type"] == "apiKey" and security["in"] == "header"
+        assert security["name"] == "Authorization"
+        for path, method in (("chat", "post"), ("tickets", "get"), ("logout", "post")):
+            operation = schema["paths"][f"/api/{path}"][method]
+            assert operation["security"] == [{"CustomerSession": []}]
+            assert "401" in operation["responses"]
+            assert not any(p["name"].lower() == "authorization" for p in operation.get("parameters", []))
+        assert not schema["paths"]["/api/login"]["post"].get("security")
+        assert not schema["paths"]["/api/health"]["get"].get("security")

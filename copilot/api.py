@@ -5,7 +5,8 @@ import time
 from threading import Lock
 from typing import Any
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Security
+from fastapi.security import APIKeyHeader
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -69,7 +70,13 @@ def create_app(model: Any = None, store: Store | None = None, desk: Any = None,
     def session_key(token: str) -> bytes:
         return hashlib.sha256(token.encode()).digest()
 
-    def authenticate(authorization: str | None = Header(None)) -> tuple[str, bytes]:
+    session_header = APIKeyHeader(
+        name="Authorization", scheme_name="CustomerSession", auto_error=False,
+        description="Paste the token from POST /api/login without quotes. A Bearer prefix is optional.",
+    )
+    unauthorized = {401: {"description": "Missing, invalid, expired or revoked session token."}}
+
+    def authenticate(authorization: str | None = Security(session_header)) -> tuple[str, bytes]:
         parts = (authorization or "").split()
         if len(parts) == 2 and parts[0].lower() == "bearer":
             token = parts[1]
@@ -114,14 +121,14 @@ def create_app(model: Any = None, store: Store | None = None, desk: Any = None,
             sessions[session_key(token)] = (owner, time.time() + ttl if ttl else None)
         return dict(token=token, customer_id=owner, name=customers[owner]["name"])
 
-    @app.post("/api/logout")
+    @app.post("/api/logout", responses=unauthorized)
     def logout(session: tuple = Depends(authenticate)) -> dict:
         with lock:
             sessions.pop(session[1], None)
         log_event(log_path, "logout", customer_id=session[0], chat_id=None)
         return {"ok": True}
 
-    @app.get("/api/tickets")
+    @app.get("/api/tickets", responses=unauthorized)
     def tickets(session: tuple = Depends(authenticate)) -> dict:
         try:
             return {"tickets": desk.for_customer(session[0])}
@@ -151,7 +158,7 @@ def create_app(model: Any = None, store: Store | None = None, desk: Any = None,
         turn["ticket"] = ticket
         return dict(chat_id=body.chat_id, **turn)
 
-    @app.post("/api/chat")
+    @app.post("/api/chat", responses=unauthorized)
     def chat(body: Chat, session: tuple = Depends(authenticate)) -> dict:
         owner = session[0]
         with lock:
