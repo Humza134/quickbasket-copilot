@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from copilot import config
+from copilot.agent import REFUSAL
 from copilot.customer_agent import (
     apology, build_customer_agent, chat_once, check_login, load_customers, open_ticket,
 )
@@ -125,6 +126,8 @@ def create_app(model: Any = None, store: Store | None = None, desk: Any = None,
                       customer_id=owner, chat_id=None, ok=valid)
             if not valid:
                 failures[owner] = [t for t in attempts if t > now - 600] + [now]
+                if len(failures[owner]) >= 5:
+                    rate_limit(owner)
                 raise HTTPException(401, "Wrong customer ID or digits.")
             failures.pop(owner, None)
             token = "qb_session_" + secrets.token_urlsafe(32)
@@ -162,7 +165,7 @@ def create_app(model: Any = None, store: Store | None = None, desk: Any = None,
         except Exception:
             log_event(log_path, "error", "ERROR", where="chat")
             turn = dict(reply=apology(text), sources=[])
-        if ticket:
+        if ticket and turn["reply"] != REFUSAL:
             promise = "Our team replies within 24 hours."
             reply = turn["reply"].removesuffix(promise).rstrip()
             turn["reply"] = f"{reply}\n{ticket['ticket_id']} ({ticket['status']}). {promise}"
