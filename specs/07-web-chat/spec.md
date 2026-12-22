@@ -1,7 +1,7 @@
 # Spec: Customer web chat
 
 - Feature: 07 Customer web chat
-- Status: Checked
+- Status: Done
 
 ## 1. Goal
 
