@@ -1,0 +1,57 @@
+* { box-sizing:border-box }
+[hidden] { display:none!important }
+:root { font:16px/1.5 system-ui,sans-serif; color:#133f35; background:#f4f7ef; --green:#096348 }
+body,h1,h2,h3,p { margin:0 }
+main { width:min(100%,1000px); height:100vh; height:100dvh; margin:auto; padding:0 4% 2%; display:flex; flex-direction:column }
+header,nav,.bar,.brand,#composer { display:flex; align-items:center; gap:10px }
+header,.bar { justify-content:space-between; flex-wrap:wrap; padding:18px 0 }
+.brand { font-size:23px; font-weight:800; letter-spacing:-1px }
+.mark { background:#c1ef76; border-radius:12px; width:38px; height:38px; display:grid; place-items:center }
+.mark::after { content:""; width:17px; height:11px; border:3px solid; border-radius:3px 3px 7px 7px; transform:skew(-8deg) }
+.mark::before { content:""; position:absolute; width:9px; height:6px; margin-top:-19px; border:2px solid; border-bottom:none; border-radius:9px 9px 0 0 }
+button,input { color:inherit; font:inherit; border-radius:12px; border:1px solid #becfc5; min-height:46px; padding:9px 14px; background:white }
+input { width:100%; min-width:0 }
+button { cursor:pointer; font-weight:650; font-size:15px }
+button:hover { filter:brightness(.94) }
+button:disabled { opacity:.6; cursor:wait }
+:focus-visible { outline:3px solid #389479; outline-offset:2px }
+.primary { background:var(--green); color:white; border:none; padding-inline:22px }
+#welcome { margin:auto 0; display:grid; grid-template-columns:1fr 1fr; align-items:center; gap:6%; padding:30px 0 }
+.intro strong,small { display:block; color:var(--green); font-size:13px; letter-spacing:1px; text-transform:uppercase }
+h1 { font-size:clamp(40px,5vw,68px); letter-spacing:-.055em; line-height:1.04; margin:16px 0 }
+.intro p,.greeting { color:#49655c; max-width:35ch; font-size:18px }
+#login,#chat,dialog { background:white; border-radius:24px; padding:clamp(16px,3vw,36px); border:1px solid #dbe6da; box-shadow:0 12px 40px #16352309 }
+#login { display:grid; gap:20px }
+label { font-weight:600; font-size:14px }
+label input { margin-top:6px; font-weight:400; font-size:16px }
+[role=alert] { color:#99351d }
+[role=alert]:empty { display:none }
+#chat { flex:1; display:flex; flex-direction:column; min-height:340px; padding-block:0 16px }
+.bar { border-bottom:1px solid #dee6df }
+#person { background:#d8f6a9; border:none }
+#history { flex:1; overflow:auto; padding:16px 0; overscroll-behavior:contain }
+article,.badge { overflow-wrap:anywhere; background:#f1f5ef; border-radius:16px; padding:14px; margin-bottom:14px; width:fit-content; max-width:86% }
+article p { white-space:pre-wrap; margin-top:4px }
+.mine { margin-left:auto; background:#daf1e7 }
+small { margin-top:10px }
+.chip,.badge span { display:inline-block; max-width:100%; border-radius:10px; font-size:14px; background:white; padding:5px 10px; margin:4px 4px 0 0 }
+.badge { background:#fff2cb; margin:10px 0; max-width:100%; width:100% }
+.badge strong { margin-right:12px }
+.badge p { margin-top:8px }
+#composer { padding-top:12px }
+dialog { color:inherit; width:min(440px,96%); max-height:90dvh; padding-top:0 }
+dialog::backdrop { background:#08261e70 }
+dialog .bar { position:sticky; top:0; background:white }
+#list,h3 { margin-top:14px }
+@media(max-width:700px) {
+  #welcome { grid-template-columns:1fr; gap:22px; padding:12px 0 }
+  header,.bar { padding:10px 0 }
+  nav { width:100%; justify-content:space-between; gap:4px }
+  button { font-size:14px; padding:7px }
+  .primary { padding-inline:14px }
+  h2 { font-size:18px }
+  h1 { margin:8px 0 }
+  .intro p { font-size:16px }
+  article { max-width:96% }
+  #chat { padding-inline:10px }
+}

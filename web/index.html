@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>QuickBasket · Customer support</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="brand"><span class="mark" aria-hidden="true"></span>QuickBasket</div>
+      <nav hidden>
+        <button id="fresh">+ New chat</button>
+        <button id="tickets">My tickets</button>
+        <button id="logout">Log out</button>
+      </nav>
+    </header>
+    <section id="welcome">
+      <div class="intro">
+        <strong>Customer support</strong>
+        <h1>How can we<br>help today?</h1>
+        <p>Ask about a delivery, check an order or follow up with our team.</p>
+      </div>
+      <form id="login" autocomplete="off">
+        <h2>Log in to chat</h2>
+        <label>Customer ID<input id="customer" required placeholder="e.g. C-101" autocapitalize="characters"></label>
+        <label>Last 4 digits of your phone number<input id="digits" type="password" inputmode="numeric" pattern="[0-9]{4}" title="Enter exactly four digits" required></label>
+        <div id="error" role="alert"></div>
+        <button class="primary">Log in</button>
+      </form>
+    </section>
+    <section id="chat" hidden>
+      <div class="bar"><h2>Support chat</h2><button id="person">Talk to a person</button></div>
+      <div id="history" role="log" aria-label="Conversation"></div>
+      <div id="typing" role="status" hidden>QuickBasket is typing...</div>
+      <div id="notice" role="alert"></div>
+      <form id="composer">
+        <input id="message" aria-label="Message" autocomplete="off" placeholder="Type a message">
+        <button class="primary">Send</button>
+      </form>
+    </section>
+  </main>
+  <dialog aria-labelledby="title">
+    <div class="bar"><h2 id="title">My tickets</h2><button id="close">Close</button></div>
+    <div id="list" aria-live="polite"></div>
+    <button id="retry" hidden>Retry</button>
+  </dialog>
+</body>
+</html>
