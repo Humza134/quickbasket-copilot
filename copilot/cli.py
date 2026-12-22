@@ -15,6 +15,7 @@ from copilot.agent import build_agent
 from copilot.logs import DEFAULT_LOG_PATH, log_event, read_logs, summarize_logs
 from copilot.safety import mask_pii
 from copilot.store import Store
+from copilot.tickets import TicketDesk, approve_refund_ticket, reject_refund_ticket
 
 
 def refund_decisions(
@@ -118,6 +119,31 @@ def show_logs(last: int | None) -> None:
         print("No log entries.")
 
 
+def _staff(args: argparse.Namespace) -> None:
+    path = config.backend_settings()["DB_PATH"]
+    desk = TicketDesk(path)
+    desk.log_path = DEFAULT_LOG_PATH
+    action = args.action
+    if action == "tickets":
+        result = desk.open_tickets()
+    elif action == "ticket":
+        result = desk.get(args.ticket_id) or {"ok": False, "error": "Ticket not found."}
+    elif action == "reply":
+        result = desk.reply(args.ticket_id, args.text)
+    elif action == "status":
+        result = desk.set_status(args.ticket_id, args.status)
+    elif action == "approve":
+        result = approve_refund_ticket(desk, Store(db_path=path), args.ticket_id)
+    else:
+        result = reject_refund_ticket(desk, args.ticket_id, args.reason)
+    if isinstance(result, dict) and result.get("ok") is False:
+        print(result["error"])
+        return
+    if action in ("reply", "status", "reject"):
+        result = desk.get(args.ticket_id)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
 def main(argv: list[str] | None = None) -> None:
     """Parse and run one CLI command."""
     parser = argparse.ArgumentParser(description="QuickBasket Support Copilot")
@@ -126,7 +152,19 @@ def main(argv: list[str] | None = None) -> None:
     commands.add_parser("rebuild-index", help="Replace the help index from data/help")
     log_parser = commands.add_parser("logs", help="Review the audit log")
     log_parser.add_argument("--last", type=int, metavar="N", help="Show the N most recent entries")
+    staff = commands.add_parser("staff", help="Manage support tickets")
+    actions = staff.add_subparsers(dest="action", required=True)
+    actions.add_parser("tickets")
+    for name, extra in (("ticket", None), ("reply", "text"), ("status", "status"),
+                        ("approve", None), ("reject", "reason")):
+        command = actions.add_parser(name)
+        command.add_argument("ticket_id")
+        if extra:
+            command.add_argument(extra)
     args = parser.parse_args(argv)
+    if args.command == "staff":
+        _staff(args)
+        return
     if args.command == "chat":
         chat()
     elif args.command == "rebuild-index":

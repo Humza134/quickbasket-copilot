@@ -75,20 +75,26 @@ class Store:
                     "SELECT body FROM store_records WHERE kind=? ORDER BY number", (kind,))]
 
     @contextmanager
-    def _record(self, kind: str, items: list[dict[str, Any]]) -> Iterator[None]:
-        """Serialize the eligibility check and append across all store instances."""
+    def transaction(self) -> Iterator[sqlite3.Connection | None]:
+        """Allow review resolution and payment to share one SQLite commit."""
         with self._record_lock:
-            if self._db is None:
-                yield
+            if self._db is None or self._db.in_transaction:
+                yield self._db
                 return
             with self._db as db:
                 db.execute("BEGIN IMMEDIATE")
                 self._refresh()
-                count = len(items)
-                yield
-                if len(items) > count:
-                    db.execute("INSERT INTO store_records VALUES (?,?,?)",
-                               (kind, len(items), json.dumps(items[-1])))
+                yield db
+
+    @contextmanager
+    def _record(self, kind: str, items: list[dict[str, Any]]) -> Iterator[None]:
+        """Serialize the eligibility check and append across all store instances."""
+        with self.transaction() as db:
+            count = len(items)
+            yield
+            if db is not None and len(items) > count:
+                db.execute("INSERT INTO store_records VALUES (?,?,?)",
+                           (kind, len(items), json.dumps(items[-1])))
 
     def get_order(self, order_id: str) -> dict[str, Any] | None:
         """Return order details with a masked phone and delivery note."""

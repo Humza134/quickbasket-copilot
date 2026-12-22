@@ -28,6 +28,11 @@ MOVES = {
 }
 
 
+@pytest.fixture(autouse=True)
+def isolated_logs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(tickets, "DEFAULT_LOG_PATH", tmp_path / "desk.jsonl")
+
+
 @pytest.fixture
 def desk() -> TicketDesk:
     return TicketDesk(":memory:")
@@ -489,3 +494,42 @@ def test_t11_already_paid(desk: TicketDesk) -> None:
     result = tickets.approve_refund_ticket(desk, store, ID)
     assert not result["ok"] and result["error"]
     assert len(store.list_refunds()) == 1
+
+
+def test_t7_reopen_conflict(desk: TicketDesk) -> None:
+    review(desk)
+    assert desk.set_status(ID, "resolved")["ok"]
+    active = desk.create(OWNER, "legal", "New issue", order_id=ORDER)
+    result = desk.set_status(ID, "in_progress")
+    assert not result["ok"] and result["error"]
+    assert desk.get(ID)["status"] == "resolved"
+    assert [row["ticket_id"] for row in desk.open_tickets()] == [active["ticket_id"]]
+
+
+def test_t11_approval_rolls_back_on_resolution_failure(tmp_path: Path) -> None:
+    db = tmp_path / "shared.db"
+    desk = TicketDesk(db)
+    store = Store(today=DAY, db_path=db)
+    review(desk)
+    desk._db.execute("""CREATE TRIGGER fail_resolution BEFORE UPDATE OF status ON customer_tickets
+                      BEGIN SELECT RAISE(ABORT, 'resolution unavailable'); END""")
+    with pytest.raises(sqlite3.IntegrityError, match="resolution unavailable"):
+        tickets.approve_refund_ticket(desk, store, ID)
+    assert Store(today=DAY, db_path=db).list_refunds() == []
+    assert TicketDesk(db).get(ID)["status"] == "open"
+    assert "refund_paid" not in (tmp_path / "desk.jsonl").read_text(encoding="utf-8")
+    desk._db.execute("DROP TRIGGER fail_resolution")
+    assert tickets.approve_refund_ticket(desk, store, ID)["refund_id"] == "RF-0001"
+
+
+def test_t12_desk_audit(desk: TicketDesk, tmp_path: Path) -> None:
+    review(desk)
+    desk.add_note(ID, "Private call 0300-1234567")
+    desk.reply(ID, "Please confirm")
+    assert desk.set_status(ID, "resolved")["ok"]
+    raw = (tmp_path / "desk.jsonl").read_text(encoding="utf-8")
+    assert "0300-1234567" not in raw and "Private call" not in raw
+    events = [json.loads(line) for line in raw.splitlines()]
+    assert all(event["customer_id"] == OWNER and event["ticket_id"] == ID for event in events)
+    assert [event["event"] for event in events] == ["ticket_created"] + ["ticket_updated"] * 3
+    assert [event["status"] for event in events[1:]] == ["open", "waiting_on_customer", "resolved"]

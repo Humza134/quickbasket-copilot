@@ -17,7 +17,7 @@ from copilot.agent import GuardrailMiddleware, REFUSAL
 from copilot.logs import ChatLoggingMiddleware, customer_event, log_event, redact_credentials
 from copilot.safety import CANARY, mask_pii
 from copilot.store import Store, normalize_order_id
-from copilot.tickets import PRIORITIES, REASONS
+from copilot.tickets import PRIORITIES, REASONS, TicketDesk
 from copilot.triage import triage_message
 
 CUSTOMER_TOOL_NAMES = ["search_help", "get_my_orders", "get_order", "find_products",
@@ -58,7 +58,8 @@ def apology(message: str) -> str:
 
 
 def open_ticket(desk: Any, model: Any, log_path: str, owner: str, reason: str, summary: str,
-                order_id: str | None = None, refund: dict | None = None) -> dict:
+                order_id: str | None = None, refund: dict | None = None,
+                owned_orders: list[str] | None = None) -> dict:
     priority = REASONS[reason]
     category = "refund" if refund else "other"
     text = mask_pii(redact_credentials(summary))
@@ -69,11 +70,18 @@ def open_ticket(desk: Any, model: Any, log_path: str, owner: str, reason: str, s
         summary = triage.summary or text
     except Exception:
         summary = text
+    if order_id is None and owned_orders:
+        match = re.search(r"\bQB[ -]?\d{4}\b", text, re.I)
+        candidate = normalize_order_id(match[0]) if match else None
+        if candidate in owned_orders:
+            order_id = candidate
+    if isinstance(desk, TicketDesk):
+        desk.log_path = log_path
     result = desk.create(customer_id=owner, reason=reason, summary=mask_pii(summary)[:200],
                          category=category, priority=priority, order_id=order_id,
                          chat_summary=text[:500], refund=refund)
     if result["ok"]:
-        if not result.get("existing"):
+        if not isinstance(desk, TicketDesk) and not result.get("existing"):
             log_event(log_path, "ticket_created", customer_id=owner, reason=reason,
                       ticket_id=result["ticket_id"], priority=priority)
         log_event(log_path, "escalated", customer_id=owner, reason=reason, ticket_id=result["ticket_id"])
@@ -207,7 +215,8 @@ def build_customer_agent(model: Any, store: Store, desk: Any, search: Any, custo
         if order_id is not None and not owned(runtime, order_id):
             return json.dumps(dict(ok=False, error="Order not found."))
         return json.dumps(open_ticket(desk, model, log_path, runtime.context.customer_id,
-                                      reason, summary, normalize_order_id(order_id) if order_id else None))
+                                      reason, summary, normalize_order_id(order_id) if order_id else None,
+                                      owned_orders=orders(runtime)))
 
     @tool
     def check_my_tickets(runtime: ToolRuntime[CustomerContext]) -> str:
