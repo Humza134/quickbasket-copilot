@@ -1,11 +1,14 @@
 """Settings and model construction for QuickBasket."""
 
 import os
+import sys
 
 from dotenv import load_dotenv
 from langchain.chat_models import init_chat_model
 from langchain_core.language_models import BaseChatModel
 from langchain_core.rate_limiters import InMemoryRateLimiter
+from langchain_google_genai import GoogleGenerativeAIEmbeddings
+from pinecone import Pinecone
 
 
 def get_model() -> BaseChatModel:
@@ -41,7 +44,52 @@ def store_today() -> str:
     return os.getenv("STORE_TODAY", "2026-12-21")
 
 
-if __name__ == "__main__":
+def get_embeddings() -> GoogleGenerativeAIEmbeddings:
+    """Build Gemini embeddings using the backend environment."""
+    load_dotenv()
+    if not os.getenv("GOOGLE_API_KEY", "").strip():
+        raise SystemExit("Set GOOGLE_API_KEY in .env before using embeddings.")
+    try:
+        dimension = int(os.getenv("EMBEDDING_DIM", "768"))
+        if dimension <= 0:
+            raise ValueError
+    except ValueError:
+        raise SystemExit("EMBEDDING_DIM must be a positive integer.") from None
+    return GoogleGenerativeAIEmbeddings(
+        model=os.getenv("EMBEDDING_MODEL", "gemini-embedding-001"),
+        output_dimensionality=dimension,
+    )
+
+
+def get_vector_client() -> Pinecone:
+    """Build the Pinecone client without creating or changing an index."""
+    load_dotenv()
+    key = os.getenv("PINECONE_API_KEY", "").strip()
+    if not key:
+        raise SystemExit("Set PINECONE_API_KEY in .env before using Pinecone.")
+    return Pinecone(api_key=key)
+
+
+def check_rag() -> None:
+    """Check an embedding against the configured Pinecone index."""
+    try:
+        embeddings = get_embeddings()
+        client = get_vector_client()
+        dimension = len(embeddings.embed_query("QuickBasket setup check"))
+        print(f"Embedding dimension: {dimension}")
+        index = client.describe_index(os.getenv("PINECONE_INDEX_NAME", "quick-basket"))
+    except Exception:
+        raise SystemExit("RAG check failed. Check credentials, model and index name.") from None
+    if not index.status.ready:
+        raise SystemExit("Pinecone index is not ready.")
+    if index.dimension != dimension:
+        raise SystemExit("Pinecone index dimension differs from the embedding dimension.")
+    print("Pinecone OK")
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["rag"]:
+    check_rag()
+elif __name__ == "__main__":
     model = get_model()
     reply = model.invoke("Reply with: QuickBasket model check OK.")
     print(reply.text)
