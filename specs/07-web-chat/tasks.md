@@ -6,8 +6,10 @@ Work in order. Commit the planning documents before tests or implementation. Tic
 
 ## Tests first
 
-- [ ] 01 (W8, 25 min) Write the three named TestClient tests from the plan in tests/test_web.py with offline fixtures. **Done when** the new page and asset assertions fail because serving is absent, fixtures load successfully and the API health check passes.
-- [ ] 02 (W1–W8, 15 min) Review the manual scenarios below against spec.md before UI work. **Done when** each criterion has a named check and the missing UI is recorded as the initial blocker.
+Initial check: all 23 scenarios mapped. UI blocked by missing page and assets (404).
+
+- [x] 01 (W8, 25 min) Write the three named TestClient tests from the plan in tests/test_web.py with offline fixtures. **Done when** the new page and asset assertions fail because serving is absent, fixtures load successfully and the API health check passes.
+- [x] 02 (W1–W8, 15 min) Review the manual scenarios below against spec.md before UI work. **Done when** each criterion has a named check and the missing UI is recorded as the initial blocker.
 
 ## Implementation
 
